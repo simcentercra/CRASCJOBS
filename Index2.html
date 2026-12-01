@@ -1,0 +1,1602 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบสรุปรายงานผลการปฏิบัติงานประจำเดือน | ศูนย์ SIM</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS สำหรับอ่านไฟล์ Excel (.xlsx / .xls) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Google Fonts: Sarabun & Prompt -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&family=Sarabun:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Sarabun', 'sans-serif'],
+            display: ['Prompt', 'sans-serif'],
+          },
+          colors: {
+            navy: {
+              50: '#f0f4f8',
+              100: '#d9e2ec',
+              200: '#bcccdc',
+              600: '#243b53',
+              700: '#102a43',
+              800: '#0f294a',
+              900: '#091b33',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Sarabun', sans-serif;
+      background-color: #f1f5f9;
+      color: #1e293b;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: 'Prompt', sans-serif;
+    }
+
+    /* พื้นที่แก้ไขข้อความได้โดยตรง */
+    [contenteditable="true"] {
+      border-radius: 4px;
+      transition: background-color 0.15s ease, box-shadow 0.15s ease;
+      padding: 1px 4px;
+      margin: -1px -4px;
+    }
+    [contenteditable="true"]:hover {
+      background-color: #eff6ff;
+      box-shadow: 0 0 0 1px #93c5fd;
+    }
+    [contenteditable="true"]:focus {
+      outline: none;
+      background-color: #ffffff;
+      box-shadow: 0 0 0 2px #2563eb;
+    }
+
+    /* สไตล์กระดาษรายงานบนหน้าจอ */
+    .report-sheet {
+      width: 100%;
+      max-width: 210mm;
+      margin: 0 auto;
+      background: #ffffff;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.1), 0 8px 10px -6px rgba(15, 23, 42, 0.06);
+      padding: 16mm 16mm 18mm 16mm;
+      border-radius: 8px;
+    }
+
+    @media (max-width: 768px) {
+      .report-sheet {
+        padding: 16px;
+        border-radius: 6px;
+      }
+    }
+
+    /* Drag & Drop State */
+    .drop-active {
+      border-color: #1d4ed8 !important;
+      background-color: #eff6ff !important;
+      transform: scale(1.005);
+    }
+
+    /* สไตล์รูปภาพหลักฐานในตาราง */
+    .evidence-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      justify-content: flex-start;
+      align-items: flex-start;
+    }
+
+    .evidence-thumb-wrap {
+      position: relative;
+      border-radius: 4px;
+      overflow: hidden;
+      border: 1px solid #cbd5e1;
+      background-color: #f8fafc;
+      flex-shrink: 0;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .evidence-thumb-wrap:hover {
+      transform: scale(1.04);
+      box-shadow: 0 2px 6px rgba(15, 41, 74, 0.25);
+      z-index: 5;
+    }
+
+    .thumb-size-sm .evidence-thumb-wrap {
+      width: 44px;
+      height: 44px;
+    }
+
+    .thumb-size-md .evidence-thumb-wrap {
+      width: 68px;
+      height: 68px;
+    }
+
+    .evidence-thumb-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      cursor: zoom-in;
+    }
+
+    .evidence-fallback-card {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2px;
+      text-align: center;
+      font-size: 9px;
+      line-height: 1.15;
+      color: #0369a1;
+      background: #f0f9ff;
+      text-decoration: none;
+    }
+
+    .evidence-fallback-card:hover {
+      background: #e0f2fe;
+    }
+
+    /* =========================================
+       PRINT STYLES (สำหรับพิมพ์ / Save as PDF)
+       ========================================= */
+    @page {
+      size: A4 portrait;
+      margin: 12mm 12mm 14mm 12mm;
+    }
+
+    @media print {
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        font-size: 10pt !important;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      .report-sheet {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+      }
+
+      [contenteditable="true"] {
+        padding: 0 !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+        background: transparent !important;
+      }
+
+      /* ป้องกันการตัดกลางกล่องหรือกลางแถวตาราง */
+      .chart-box,
+      .highlight-box,
+      tr {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+
+      thead {
+        display: table-header-group;
+      }
+
+      a {
+        text-decoration: none !important;
+        color: #1d4ed8 !important;
+      }
+
+      .evidence-thumb-wrap {
+        border: 1px solid #94a3b8 !important;
+        box-shadow: none !important;
+        transform: none !important;
+        break-inside: avoid !important;
+      }
+
+      .evidence-thumb-img {
+        object-fit: cover !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-12">
+
+  <!-- แถบเครื่องมือด้านบน (ซ่อนตอนพิมพ์ PDF) -->
+  <header class="no-print sticky top-0 z-30 bg-navy-800 text-white shadow-md border-b border-navy-700">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-300 shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-semibold leading-tight text-white">ระบบสรุปรายงานปฏิบัติงานประจำเดือน</h1>
+          <p class="text-xs text-sky-200">โยนไฟล์ Excel (.xlsx / .xls) แสดงภาพหลักฐานอัตโนมัติ และส่งออก PDF ส่งหัวหน้าทันที</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnLoadSample" type="button" class="px-3 py-2 rounded-lg bg-navy-700 hover:bg-navy-600 text-sky-100 border border-sky-400/30 text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer">
+          <svg class="w-4 h-4 text-sky-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4" />
+          </svg>
+          <span>ข้อมูลตัวอย่าง (พ.ย. 69)</span>
+        </button>
+
+        <!-- ตัวเลือกขนาดรูปภาพหลักฐาน -->
+        <div class="inline-flex items-center rounded-lg bg-slate-700 p-0.5 border border-slate-600 text-xs">
+          <span class="px-2 text-slate-300 hidden sm:inline">ขนาดภาพ:</span>
+          <button type="button" data-thumb-size="sm" class="thumb-size-btn px-2.5 py-1.5 rounded-md font-medium transition cursor-pointer bg-sky-500 text-navy-900">เล็ก</button>
+          <button type="button" data-thumb-size="md" class="thumb-size-btn px-2.5 py-1.5 rounded-md font-medium transition cursor-pointer text-white hover:bg-slate-600">กลาง</button>
+          <button type="button" data-thumb-size="hide" class="thumb-size-btn px-2.5 py-1.5 rounded-md font-medium transition cursor-pointer text-white hover:bg-slate-600">ซ่อนภาพ</button>
+        </div>
+
+        <button id="btnToggleLinks" type="button" class="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer" title="สลับการแสดงลิงก์ URL ใต้รูปภาพ">
+          <svg class="w-4 h-4 text-sky-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+          </svg>
+          <span id="toggleLinksLabel">ลิงก์ใต้ภาพ: ซ่อน</span>
+        </button>
+
+        <button id="btnBulkLocalImages" type="button" class="px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer" title="อัปโหลดรูปภาพจากเครื่องหลายไฟล์พร้อมกัน (จับคู่ชื่อไฟล์หรือเรียงตามรายการ)">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span>อัปโหลดภาพสำรอง</span>
+        </button>
+        <input type="file" id="bulkImageInput" accept="image/*" multiple class="hidden" />
+        <input type="file" id="rowImageInput" accept="image/*" multiple class="hidden" />
+
+        <button id="btnDownloadHtml" type="button" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer" title="ดาวน์โหลดไฟล์เว็บแอปนี้ไว้ใช้งานออฟไลน์">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>บันทึก HTML</span>
+        </button>
+
+        <button id="btnPrintPdf" type="button" class="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-navy-900 font-display font-semibold text-xs sm:text-sm shadow transition flex items-center gap-1.5 cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+          </svg>
+          <span>ดาวน์โหลด / พิมพ์เป็น PDF</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- พื้นที่อัปโหลดไฟล์ Drag & Drop และคำแนะนำ (ซ่อนตอนพิมพ์ PDF) -->
+  <section class="no-print max-w-4xl mx-auto px-4 pt-6 pb-4">
+    <div id="dropZone" class="border-2 border-dashed border-sky-400 bg-white rounded-xl p-6 text-center transition-all cursor-pointer hover:border-navy-700 hover:bg-sky-50/40 shadow-sm">
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" class="hidden" />
+      <div class="mx-auto w-12 h-12 rounded-full bg-sky-100 text-navy-800 flex items-center justify-center mb-3">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+        </svg>
+      </div>
+      <p class="font-display text-base font-semibold text-navy-800">
+        ลากไฟล์ Excel (.xlsx / .xls) มาวางที่นี่ หรือ <span class="text-sky-600 underline">คลิกเพื่อเลือกไฟล์</span>
+      </p>
+      <p class="text-xs sm:text-sm text-slate-500 mt-1">
+        รองรับไฟล์รูปแบบ <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">Helpdesk_Log_YYYY-MM.xlsx</code> (คอลัมน์: วันและเวลา, เลขที่ Ticket, ผู้บันทึก, ประเภท, ช่วงเวลา OT, ชื่องาน, รายละเอียด, ลิงก์รูปภาพ)
+      </p>
+      <div id="fileStatusBanner" class="mt-3 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+        <span id="fileStatusText">กำลังแสดงข้อมูลตัวอย่าง: Helpdesk_Log_2026-11.xlsx (29 รายการ)</span>
+      </div>
+    </div>
+
+    <!-- แถบแจ้งเตือนข้อความ (แทน alert) -->
+    <div id="toastBox" class="hidden mt-3 p-3 rounded-lg border text-sm flex items-center justify-between">
+      <span id="toastMessage"></span>
+      <button type="button" onclick="document.getElementById('toastBox').classList.add('hidden')" class="ml-3 font-bold opacity-70 hover:opacity-100">&times;</button>
+    </div>
+
+    <div class="mt-3 flex flex-wrap items-center justify-between text-xs text-slate-500 gap-2 px-1">
+      <span>💡 <strong>เคล็ดลับ:</strong> คลิกที่รูปภาพเพื่อขยายดูขนาดเต็ม หรือกดปุ่ม <strong>+ เพิ่มรูป</strong> ท้ายแถวหากลิงก์ Google Drive ติดสิทธิ์ส่วนตัว</span>
+      <span>🖨️ เมื่อกด <strong>ดาวน์โหลด / พิมพ์เป็น PDF</strong> ให้เลือกปลายทางเป็น <strong>"Save as PDF"</strong> (ขนาด A4)</span>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       เอกสารรายงานขนาด A4 (ส่วนที่จะถูกพิมพ์ลง PDF)
+       ========================================================= -->
+  <main class="px-2 sm:px-4">
+    <article id="reportContainer" class="report-sheet thumb-size-sm">
+      <!-- ส่วนหัวเอกสาร -->
+      <header class="border-b-2 border-navy-800 pb-4 mb-5">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p class="text-xs font-bold tracking-wider text-sky-700 uppercase mb-1" contenteditable="true">
+              ศูนย์จำลองสถานการณ์เพื่อการเรียนรู้ (SIMULATION CENTER)
+            </p>
+            <h2 id="reportTitle" class="text-xl sm:text-2xl font-bold text-navy-900 leading-snug" contenteditable="true">
+              รายงานสรุปผลการปฏิบัติงานประจำเดือน พฤศจิกายน 2569
+            </h2>
+          </div>
+          <div class="text-left sm:text-right text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-md px-3 py-2">
+            <div><strong>รอบรายงาน:</strong> <span id="reportPeriod" contenteditable="true">5 – 30 พฤศจิกายน 2569</span></div>
+            <div><strong>ผู้จัดทำ/ผู้บันทึก:</strong> <span id="reportRecorder" contenteditable="true">ชาญชัย จันทร์โทน</span></div>
+            <div><strong>วันที่ออกรายงาน:</strong> <span id="reportGeneratedDate" contenteditable="true">1 ธันวาคม 2569</span></div>
+          </div>
+        </div>
+      </header>
+
+      <!-- 1. แผนภูมิแท่งแนวนอนสรุปสัดส่วนภาระงาน -->
+      <section class="mb-5">
+        <h3 class="text-sm font-bold text-navy-800 border-l-4 border-sky-600 pl-2.5 mb-2.5">
+          1. สัดส่วนภาระงานแยกตามหมวดหมู่
+        </h3>
+        <div class="chart-box bg-slate-50 border border-slate-200 rounded-lg p-3.5">
+          <div class="text-xs font-bold text-navy-800 mb-2.5 flex items-center justify-between">
+            <span>สรุปปริมาณงานแต่ละหมวดหมู่</span>
+            <span class="text-[11px] font-normal text-slate-500">ร้อยละของงานทั้งหมด</span>
+          </div>
+          <div id="categoryBarsContainer" class="space-y-2.5">
+            <!-- สร้างด้วย JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. กล่องไฮไลต์ ประเด็นสำคัญ / รายการแจ้งซ่อม & พัฒนาระบบ -->
+      <section class="highlight-box mb-5">
+        <h3 class="text-sm font-bold text-navy-800 border-l-4 border-amber-500 pl-2.5 mb-2.5">
+          2. ประเด็นสำคัญ รายการแจ้งซ่อมเร่งด่วน และงานพัฒนาระบบ
+        </h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- ฝั่งซ้าย: ปัญหาหน้างาน / แจ้งซ่อม -->
+          <div class="bg-rose-50/60 border border-rose-200 rounded-lg p-3">
+            <div class="text-xs font-bold text-rose-900 mb-1.5 flex items-center gap-1.5">
+              <span class="inline-block w-2 h-2 rounded-full bg-rose-600"></span>
+              <span>รายการแจ้งซ่อม / ปัญหาอุปกรณ์ที่พบหน้างาน</span>
+            </div>
+            <ul id="maintenanceHighlights" class="text-xs text-slate-800 space-y-1.5 list-disc pl-4">
+              <!-- สร้างด้วย JS -->
+            </ul>
+          </div>
+
+          <!-- ฝั่งขวา: งานพัฒนาระบบ / นวัตกรรม -->
+          <div class="bg-indigo-50/60 border border-indigo-200 rounded-lg p-3">
+            <div class="text-xs font-bold text-indigo-900 mb-1.5 flex items-center gap-1.5">
+              <span class="inline-block w-2 h-2 rounded-full bg-indigo-600"></span>
+              <span>งานพัฒนาระบบ เครื่องมือดิจิทัล และพื้นที่</span>
+            </div>
+            <ul id="systemHighlights" class="text-xs text-slate-800 space-y-1.5 list-disc pl-4">
+              <!-- สร้างด้วย JS -->
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. ตารางรายละเอียดแยกตาม 3 หมวดหมู่ -->
+      <section class="mb-6">
+        <h3 class="text-sm font-bold text-navy-800 border-l-4 border-navy-800 pl-2.5 mb-2.5">
+          3. รายละเอียดการปฏิบัติงานจำแนกตามหมวดหมู่ (เรียงลำดับวันและเวลา)
+        </h3>
+
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse text-xs">
+            <thead>
+              <tr class="bg-navy-800 text-white">
+                <th class="border border-navy-900 px-2 py-2 text-left w-[15%]">วันที่ / เวลา</th>
+                <th class="border border-navy-900 px-2 py-2 text-left w-[15%]">เลขที่ Ticket</th>
+                <th class="border border-navy-900 px-2 py-2 text-left w-[38%]">ชื่องาน / รายละเอียดการปฏิบัติงาน</th>
+                <th class="border border-navy-900 px-2 py-2 text-left w-[32%]">ภาพหลักฐาน</th>
+              </tr>
+            </thead>
+            <tbody id="tasksTableBody">
+              <!-- สร้างด้วย JS -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </article>
+  </main>
+
+  <!-- Lightbox Modal สำหรับคลิกดูภาพหลักฐานขนาดใหญ่ -->
+  <div id="lightboxModal" class="no-print fixed inset-0 z-50 hidden bg-slate-900/85 backdrop-blur-xs flex items-center justify-center p-4" onclick="closeLightbox(event)">
+    <div class="relative max-w-4xl w-full bg-white rounded-xl overflow-hidden shadow-2xl border border-slate-200" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between px-4 py-2.5 bg-navy-800 text-white text-xs sm:text-sm">
+        <div class="truncate pr-4">
+          <span id="lightboxTitle" class="font-semibold">ภาพหลักฐานการปฏิบัติงาน</span>
+          <span id="lightboxCounter" class="ml-2 text-sky-300 text-xs"></span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="lightboxOpenOriginal" href="#" target="_blank" rel="noopener" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium transition">เปิดต้นฉบับ</a>
+          <button type="button" onclick="closeLightbox()" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-lg leading-none cursor-pointer">&times;</button>
+        </div>
+      </div>
+      <div class="relative bg-slate-950 flex items-center justify-center min-h-[280px] max-h-[75vh] overflow-hidden">
+        <button id="lightboxPrev" type="button" onclick="navigateLightbox(-1)" class="absolute left-3 z-10 w-9 h-9 rounded-full bg-white/80 hover:bg-white text-navy-900 font-bold shadow flex items-center justify-center cursor-pointer">&#10094;</button>
+        <img id="lightboxImg" src="" alt="ภาพหลักฐานขยาย" class="max-h-[75vh] max-w-full object-contain" />
+        <button id="lightboxNext" type="button" onclick="navigateLightbox(1)" class="absolute right-3 z-10 w-9 h-9 rounded-full bg-white/80 hover:bg-white text-navy-900 font-bold shadow flex items-center justify-center cursor-pointer">&#10095;</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. ข้อมูลตัวอย่างมาตรฐาน (Helpdesk_Log_2026-11.xlsx - 29 รายการ)
+    // =========================================================================
+    const SAMPLE_DATA_NOV_2026 = [
+      {
+        datetime: "2026-11-05 08:30",
+        ticket: "BK-20261105-002",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "สนับสนุนการอบรม",
+        ot: "-",
+        title: "อบรมพยาบาลหัวใจแกร่ง รุ่นที่ 1",
+        detail: "เตรียมอุปกรณ์หุ่นฝึกปฏิบัติและอำนวยความสะดวกตลอดการอบรมพยาบาลหัวใจแกร่ง รุ่นที่ 1",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov05_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov05_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov05_3/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov05_4/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov05_5/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-06 13:30",
+        ticket: "BK-20261106-002",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "สนับสนุนการอบรม",
+        ot: "-",
+        title: "อบรมพยาบาลหัวใจแกร่ง รุ่นที่ 2",
+        detail: "เตรียมอุปกรณ์หุ่นฝึกปฏิบัติและอำนวยความสะดวกการอบรมพยาบาลหัวใจแกร่ง รุ่นที่ 2",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov06_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov06_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov06_3/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov06_4/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov06_5/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-07 10:00",
+        ticket: "-",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "จัดการพื้นที่",
+        ot: "-",
+        title: "จัดห้องเรียนและเคลียร์พื้นที่หลังอบรม",
+        detail: "จัดระเบียบห้องเรียน เก็บอุปกรณ์ฝึกปฏิบัติ และเคลียร์พื้นที่ให้พร้อมใช้งาน",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov07_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov07_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov07_3/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov07_4/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-10 14:00",
+        ticket: "-",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "พัฒนาระบบ",
+        ot: "-",
+        title: "พัฒนาระบบบันทึกงานประจำวันบน GitHub / Google Drive",
+        detail: "พัฒนาและปรับปรุงระบบบันทึกการปฏิบัติงานประจำวันของทีมบน GitHub เชื่อมต่อ Google Drive",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov10_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov10_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov10_3/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov10_4/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov10_5/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-11 10:00",
+        ticket: "BK-20261111-001",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "สนับสนุนการสอน",
+        ot: "-",
+        title: "รายวิชา ทวฉฉ 1212 (อ.ปิยภรณ์)",
+        detail: "เตรียมอุปกรณ์การเรียนการสอนและอำนวยความสะดวกรายวิชา ทวฉฉ 1212 (อ.ปิยภรณ์)",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov11a_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov11a_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov11a_3/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov11a_4/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-11 15:00",
+        ticket: "-",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "แจ้งซ่อม",
+        ot: "-",
+        title: "แจ้งซ่อมโต๊ะกระจกกลมชั้น 2 แตก",
+        detail: "ตรวจสอบพบโต๊ะกระจกกลมบริเวณชั้น 2 แตก บันทึกภาพหลักฐานและดำเนินการแจ้งซ่อม",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov11b_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov11b_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov11b_3/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-12 13:00",
+        ticket: "BK-20261112-001",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "สนับสนุนการสอน",
+        ot: "-",
+        title: "เตรียมระบบเสียงห้องฝึกปฏิบัติการพยาบาล 1",
+        detail: "จัดเตรียมและทดสอบระบบเสียงห้องฝึกปฏิบัติการทางการพยาบาล 1 รองรับการเรียนการสอน",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov12_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov12_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov12_3/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-13 09:00",
+        ticket: "BK-20261113-002",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "สนับสนุนการสอน",
+        ot: "-",
+        title: "รายวิชา SIM 1209-2 (ช่วงเช้า)",
+        detail: "เตรียมอุปกรณ์และอำนวยความสะดวกการเรียนการสอน รายวิชา SIM 1209-2",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov13a_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov13a_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov13a_3/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov13a_4/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-13 13:30",
+        ticket: "BK-20261113-003",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "สนับสนุนการสอน",
+        ot: "-",
+        title: "รายวิชา SIM 1209-2 (ช่วงบ่าย)",
+        detail: "เตรียมอุปกรณ์และอำนวยความสะดวกการเรียนการสอน รายวิชา SIM 1209-2 ช่วงบ่าย",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov13b_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov13b_2/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-14 09:00",
+        ticket: "BK-20261114-001",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "สนับสนุนการสอน",
+        ot: "-",
+        title: "รายวิชา 1207 ACLS (ช่วงเช้า)",
+        detail: "เตรียมอุปกรณ์และอำนวยความสะดวกการเรียนการสอน รายวิชา 1207 ACLS",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov14a_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov14a_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov14a_3/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov14a_4/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-14 13:00",
+        ticket: "BK-20261114-002",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "สนับสนุนการสอน",
+        ot: "-",
+        title: "รายวิชา 1207 ACLS (ช่วงบ่าย)",
+        detail: "เตรียมอุปกรณ์และอำนวยความสะดวกการเรียนการสอน รายวิชา 1207 ACLS ช่วงบ่าย",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov14b_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov14b_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov14b_3/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-15 10:00",
+        ticket: "-",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "พัฒนาระบบ",
+        ot: "-",
+        title: "พัฒนาระบบแจ้งเตือนงานนอกสถานที่",
+        detail: "พัฒนาระบบแจ้งเตือนการปฏิบัติงานนอกสถานที่เพื่อช่วยให้ทีมติดตามคิวงานได้สะดวกขึ้น",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov15_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov15_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov15_3/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov15_4/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-16 10:30",
+        ticket: "BK-20261116-001",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "สนับสนุนการอบรม",
+        ot: "-",
+        title: "ฝึกอบรม ACLS Provider (ช่วงเช้า)",
+        detail: "จัดเตรียมอุปกรณ์และอำนวยความสะดวกการฝึกอบรม ACLS Provider ช่วงเช้า",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov16a_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov16a_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov16a_3/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-16 13:22",
+        ticket: "BK-20261116-002",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "สนับสนุนการอบรม",
+        ot: "-",
+        title: "ฝึกอบรม ACLS Provider (ช่วงบ่าย)",
+        detail: "จัดเตรียมอุปกรณ์และอำนวยความสะดวกการฝึกอบรม ACLS Provider ช่วงบ่าย",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov16b_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov16b_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov16b_3/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-17 08:30",
+        ticket: "BK-20261117-001",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "สนับสนุนการอบรม",
+        ot: "-",
+        title: "ฝึกอบรม ACLS Provider (วันที่ 2)",
+        detail: "จัดเตรียมอุปกรณ์และอำนวยความสะดวกการฝึกอบรม ACLS Provider วันที่ 2",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov17_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov17_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov17_3/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov17_4/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-18 10:00",
+        ticket: "-",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "แจ้งซ่อม",
+        ot: "-",
+        title: "แจ้งซ่อมแอร์ห้องบรรยาย 2 ไม่เย็น",
+        detail: "ตรวจสอบปัญหาระบบปรับอากาศห้องบรรยาย 2 ไม่เย็น และประสานงานแจ้งซ่อมอาคารสถานที่",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov18a_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov18a_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov18a_3/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-18 13:30",
+        ticket: "BK-20261118-002",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "สนับสนุนการสอน",
+        ot: "-",
+        title: "รายวิชา 1207 ACLS",
+        detail: "จัดเตรียมอุปกรณ์และอำนวยความสะดวกการเรียนการสอน รายวิชา 1207 ACLS",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov18b_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov18b_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov18b_3/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-19 10:30",
+        ticket: "-",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "แจ้งซ่อม / เบิกอุปกรณ์",
+        ot: "-",
+        title: "แพดเดิ้ลซอฟเสื่อมสภาพมีอาการช็อต (แจ้งหัวหน้า/รอเบิกของ)",
+        detail: "ตรวจพบแพดเดิ้ลซอฟเสื่อมสภาพและมีอาการช็อต แจ้งหัวหน้าศูนย์ฯ แล้ว อยู่ระหว่างรอเบิกของทดแทน",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov19_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov19_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov19_3/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-20 14:00",
+        ticket: "BK-20261120-001",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "บำรุงรักษา",
+        ot: "-",
+        title: "Maintenance ทำความสะอาดและเปลี่ยนถ่านหุ่นจำลอง",
+        detail: "บำรุงรักษา ทำความสะอาด และเปลี่ยนถ่านหุ่นจำลองทางการแพทย์ให้พร้อมใช้งาน",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov20_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov20_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov20_3/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov20_4/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-21 09:00",
+        ticket: "BK-20261121-001",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "สนับสนุนสื่อการสอน",
+        ot: "-",
+        title: "ถ่ายทำวิดีโอสื่อประกอบการเรียนการสอน",
+        detail: "จัดเตรียมอุปกรณ์และอำนวยความสะดวกการถ่ายทำวิดีโอสื่อการเรียนการสอน",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov21_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov21_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov21_3/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov21_4/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-22 11:00",
+        ticket: "-",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "พัฒนาระบบ",
+        ot: "-",
+        title: "เพิ่มฟังก์ชันบันทึก OT ในแอป Helpdesk มือถือ",
+        detail: "พัฒนาฟังก์ชันบันทึกเวลาปฏิบัติงานล่วงเวลา (OT) ในแอปพลิเคชัน Helpdesk บนมือถือ",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov22_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov22_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov22_3/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov22_4/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov22_5/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-24 13:00",
+        ticket: "BK-20261124-002",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "สนับสนุนการสอน",
+        ot: "-",
+        title: "รายวิชา ทวฉฉ 1219",
+        detail: "เตรียมอุปกรณ์และอำนวยความสะดวกการเรียนการสอน รายวิชา ทวฉฉ 1219",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov24_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov24_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov24_3/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov24_4/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-25 08:30",
+        ticket: "BK-20261125-001",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "สนับสนุนการจัดสอบ",
+        ot: "-",
+        title: "สอบรวบยอดนักศึกษาชั้นปีที่ 4/1 (ช่วงเช้า)",
+        detail: "จัดเตรียมอุปกรณ์และอำนวยความสะดวกการจัดสอบรวบยอดนักศึกษาชั้นปีที่ 4/1",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov25a_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov25a_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov25a_3/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov25a_4/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-25 13:00",
+        ticket: "-",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "สนับสนุนการจัดสอบ",
+        ot: "-",
+        title: "สอบรวบยอดนักศึกษาชั้นปีที่ 4/1 (ช่วงบ่าย)",
+        detail: "อำนวยความสะดวกและดูแลความเรียบร้อยการจัดสอบรวบยอดนักศึกษาชั้นปีที่ 4/1 ช่วงบ่าย",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov25b_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov25b_2/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-26 09:00",
+        ticket: "BK-20261126-001",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "สนับสนุนการสอน",
+        ot: "-",
+        title: "รายวิชา 1207 ACLS",
+        detail: "เตรียมอุปกรณ์และอำนวยความสะดวกการเรียนการสอน รายวิชา 1207 ACLS",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov26_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov26_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov26_3/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov26_4/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-27 13:00",
+        ticket: "BK-20261127-001",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "สนับสนุนกิจกรรม",
+        ot: "-",
+        title: "กิจกรรม CRA STAR",
+        detail: "เตรียมอุปกรณ์และอำนวยความสะดวกการจัดกิจกรรม CRA STAR",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov27_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov27_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov27_3/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-28 11:00",
+        ticket: "-",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "แจ้งซ่อม / บริการ",
+        ot: "-",
+        title: "แจ้งซ่อมไฟ AHU ช็อต และคืนของลืม",
+        detail: "ตรวจสอบพบปัญหาระบบไฟ AHU ช็อต (ดำเนินการแจ้งซ่อมแล้ว) และประสานงานส่งคืนของที่ผู้ใช้งานลืมไว้",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov28_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov28_2/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-29 10:00",
+        ticket: "-",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "พัฒนาระบบ",
+        ot: "-",
+        title: "ปรับระบบจองห้องให้ใช้งานภายนอกผ่าน Cloudflare",
+        detail: "ปรับปรุงระบบจองห้องให้สามารถเข้าใช้งานจากเครือข่ายภายนอกได้ผ่าน Cloudflare Tunnel",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov29_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov29_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov29_3/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov29_4/view?usp=drivesdk"
+      },
+      {
+        datetime: "2026-11-30 14:00",
+        ticket: "BK-20261130-001",
+        recorder: "ชาญชัย จันทร์โทน",
+        type: "จัดการพื้นที่",
+        ot: "-",
+        title: "จัดเตรียมห้องเรียนและพื้นที่รองรับงานต้นเดือน",
+        detail: "จัดเตรียมห้องเรียนและตรวจสอบความพร้อมของพื้นที่สำหรับการใช้งานต้นเดือนถัดไป",
+        links: "https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov30_1/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov30_2/view?usp=drivesdk, https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J_nov30_3/view?usp=drivesdk"
+      }
+    ];
+
+    // =========================================================================
+    // 2. State & Utility Functions
+    // =========================================================================
+    let currentRecords = [];
+    let showFullLinks = false; // ค่าเริ่มต้น: ซ่อนลิงก์ URL ยาวใต้ภาพ
+    let thumbSizeMode = "sm"; // "sm" | "md" | "hide"
+    let activeRowUploadId = null;
+    let lightboxState = { items: [], index: 0, title: "" };
+
+    const THAI_MONTHS = [
+      "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
+      "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"
+    ];
+
+    const THAI_MONTHS_SHORT = [
+      "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
+      "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."
+    ];
+
+    function showToast(message, isError = false) {
+      const box = document.getElementById("toastBox");
+      const msg = document.getElementById("toastMessage");
+      box.classList.remove("hidden", "bg-rose-50", "border-rose-200", "text-rose-800", "bg-sky-50", "border-sky-200", "text-sky-900");
+      if (isError) {
+        box.classList.add("bg-rose-50", "border-rose-200", "text-rose-800");
+      } else {
+        box.classList.add("bg-sky-50", "border-sky-200", "text-sky-900");
+      }
+      msg.textContent = message;
+    }
+
+    // แปลงวันที่จาก Excel (รองรับ Serial Number, ISO String, DD/MM/YYYY)
+    function parseFlexibleDate(rawVal) {
+      if (!rawVal && rawVal !== 0) return null;
+
+      // กรณีเป็นตัวเลข Excel Serial Date
+      if (typeof rawVal === "number" && rawVal > 20000) {
+        const utcDays = Math.floor(rawVal - 25569);
+        const utcValue = utcDays * 86400;
+        const dateInfo = new Date(utcValue * 1000);
+        const fractionalDay = rawVal - Math.floor(rawVal) + 0.0000001;
+        let totalSeconds = Math.floor(86400 * fractionalDay);
+        const seconds = totalSeconds % 60;
+        totalSeconds -= seconds;
+        const hours = Math.floor(totalSeconds / 3600);
+        const minutes = Math.floor(totalSeconds / 60) % 60;
+        return new Date(
+          dateInfo.getUTCFullYear(),
+          dateInfo.getUTCMonth(),
+          dateInfo.getUTCDate(),
+          hours,
+          minutes,
+          seconds
+        );
+      }
+
+      if (rawVal instanceof Date && !isNaN(rawVal.getTime())) {
+        return rawVal;
+      }
+
+      const str = String(rawVal).trim();
+      if (!str) return null;
+
+      // รูปแบบ DD/MM/YYYY HH:mm หรือ DD-MM-YYYY
+      const dmyMatch = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);
+      if (dmyMatch) {
+        const day = parseInt(dmyMatch[1], 10);
+        const month = parseInt(dmyMatch[2], 10) - 1;
+        let year = parseInt(dmyMatch[3], 10);
+        if (year > 2400) year -= 543; // แปลง พ.ศ. เป็น ค.ศ. ภายใน
+        const hour = dmyMatch[4] ? parseInt(dmyMatch[4], 10) : 0;
+        const min = dmyMatch[5] ? parseInt(dmyMatch[5], 10) : 0;
+        return new Date(year, month, day, hour, min);
+      }
+
+      // รูปแบบ YYYY-MM-DD HH:mm
+      const ymdMatch = str.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2}))?/);
+      if (ymdMatch) {
+        let year = parseInt(ymdMatch[1], 10);
+        if (year > 2400) year -= 543;
+        const month = parseInt(ymdMatch[2], 10) - 1;
+        const day = parseInt(ymdMatch[3], 10);
+        const hour = ymdMatch[4] ? parseInt(ymdMatch[4], 10) : 0;
+        const min = ymdMatch[5] ? parseInt(ymdMatch[5], 10) : 0;
+        return new Date(year, month, day, hour, min);
+      }
+
+      const fallback = new Date(str);
+      return isNaN(fallback.getTime()) ? null : fallback;
+    }
+
+    function formatThaiDateTime(dateObj, rawFallback) {
+      if (!dateObj) return rawFallback || "-";
+      const d = String(dateObj.getDate()).padStart(2, "0");
+      const m = THAI_MONTHS_SHORT[dateObj.getMonth()];
+      const y = String(dateObj.getFullYear() + 543).slice(-2);
+      const hh = String(dateObj.getHours()).padStart(2, "0");
+      const mm = String(dateObj.getMinutes()).padStart(2, "0");
+      const timePart = (hh === "00" && mm === "00") ? "" : ` (${hh}:${mm})`;
+      return `${d} ${m} ${y}${timePart}`;
+    }
+
+    function formatDateKey(dateObj, rawFallback) {
+      if (!dateObj) return String(rawFallback || "").split(" ")[0];
+      return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, "0")}-${String(dateObj.getDate()).padStart(2, "0")}`;
+    }
+
+    // แยกลิงก์รูปภาพหลักฐานจากข้อความ
+    function extractLinks(rawLinks) {
+      if (!rawLinks) return [];
+      const str = String(rawLinks).trim();
+      if (!str || str === "-" || str.toLowerCase() === "none") return [];
+      // แยกด้วย comma, newline, space หรือ semicolon
+      const parts = str.split(/[\s,;\n\r]+/).map(s => s.trim()).filter(Boolean);
+      const urls = parts.filter(p => /^https?:\/\//i.test(p));
+      if (urls.length > 0) return urls;
+      // กรณีไม่ได้ขึ้นต้นด้วย http แต่มีข้อความคั่นด้วย comma
+      return str.split(/[,;\n\r]+/).map(s => s.trim()).filter(s => s && s !== "-");
+    }
+
+    // ดึง Google Drive File ID จากรูปแบบลิงก์ต่างๆ
+    function extractGoogleDriveFileId(url) {
+      if (!url) return null;
+      const str = String(url).trim();
+      // รูปแบบ /file/d/<FILE_ID>/view หรือ /d/<FILE_ID>
+      const pathMatch = str.match(/drive\.google\.com\/(?:file\/)?d\/([a-zA-Z0-9_-]{10,})/i);
+      if (pathMatch) return pathMatch[1];
+      // รูปแบบ ?id=<FILE_ID> หรือ &id=<FILE_ID>
+      const queryMatch = str.match(/[?&]id=([a-zA-Z0-9_-]{10,})/i);
+      if (queryMatch) return queryMatch[1];
+      return null;
+    }
+
+    // แปลง URL ให้พร้อมแสดงผลเป็นภาพ Thumbnail (รองรับ Google Drive และไฟล์โลคอล)
+    function resolveEvidenceMedia(url, index) {
+      const str = String(url || "").trim();
+      if (str.startsWith("data:") || str.startsWith("blob:")) {
+        return {
+          originalUrl: str,
+          primarySrc: str,
+          fallbackSrc: "",
+          isDrive: false,
+          label: `ภาพที่ ${index + 1}`
+        };
+      }
+      const fileId = extractGoogleDriveFileId(str);
+      if (fileId) {
+        return {
+          originalUrl: str,
+          primarySrc: `https://drive.google.com/thumbnail?id=${fileId}&sz=w400`,
+          fallbackSrc: `https://lh3.googleusercontent.com/d/${fileId}=w400`,
+          isDrive: true,
+          label: `ภาพที่ ${index + 1}`
+        };
+      }
+      return {
+        originalUrl: str,
+        primarySrc: str,
+        fallbackSrc: "",
+        isDrive: false,
+        label: `ภาพที่ ${index + 1}`
+      };
+    }
+
+    // จัดการ fallback อัตโนมัติเมื่อโหลดรูปภาพจาก Google Drive ไม่สำเร็จ
+    window.handleThumbError = function (imgEl) {
+      const stage = imgEl.dataset.stage || "primary";
+      const fallbackSrc = imgEl.dataset.fallback || "";
+      const originalUrl = imgEl.dataset.original || "#";
+      const label = imgEl.dataset.label || "ดูภาพ";
+
+      if (stage === "primary" && fallbackSrc) {
+        imgEl.dataset.stage = "fallback";
+        imgEl.src = fallbackSrc;
+        return;
+      }
+
+      // หากยังโหลดไม่ได้ (เช่น ไฟล์ Drive ตั้งค่าเป็นส่วนตัวหรือออฟไลน์) ให้แสดงการ์ดลิงก์ที่คลิกเปิดดูได้แทน
+      const wrap = imgEl.parentElement;
+      if (wrap) {
+        wrap.innerHTML = `
+          <a href="${escapeHtml(originalUrl)}" target="_blank" rel="noopener" class="evidence-fallback-card" title="ไม่สามารถโหลดพรีวิวอัตโนมัติได้ (คลิกเพื่อเปิดดูต้นฉบับ)">
+            <svg class="w-3.5 h-3.5 mb-0.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            <span class="font-semibold underline">${escapeHtml(label)}</span>
+          </a>
+        `;
+      }
+    };
+
+    // จัดหมวดหมู่ 3 กลุ่มอัตโนมัติตามคำสำคัญและประเภท
+    function classifyRecord(rec) {
+      const combined = `${rec.type} ${rec.title} ${rec.detail}`.toLowerCase();
+
+      // หมวดที่ 2: งานซ่อมบำรุง แจ้งซ่อม และตรวจพบปัญหาหน้างาน
+      const cat2Keywords = [
+        "แจ้งซ่อม", "ซ่อม", "ชำรุด", "แตก", "ช็อต", "ช๊อต", "ไม่เย็น",
+        "เสื่อม", "เสีย", "บำรุงรักษา", "maintenance", "เปลี่ยนถ่าน",
+        "แพดเดิ้ล", "ahu", "เบิกของ", "ลืมของ", "คืนของ"
+      ];
+      if (cat2Keywords.some(kw => combined.includes(kw))) {
+        return 2;
+      }
+
+      // หมวดที่ 3: งานพัฒนาระบบ เครื่องมือดิจิทัล และเตรียมความพร้อมพื้นที่
+      const cat3Keywords = [
+        "พัฒนาระบบ", "พัฒนา", "github", "cloudflare", "แอป", "app",
+        "ฟังก์ชัน", "แจ้งเตือน", "ระบบจอง", "ระบบบันทึก", "google drive",
+        "เคลียร์พื้นที่", "จัดห้อง", "จัดระเบียบ", "จัดการพื้นที่", "ความพร้อมของพื้นที่"
+      ];
+      if (cat3Keywords.some(kw => combined.includes(kw))) {
+        return 3;
+      }
+
+      // หมวดที่ 1 (ค่าเริ่มต้น): งานสนับสนุนการเรียนการสอน อบรม สอบ และกิจกรรม
+      return 1;
+    }
+
+    // =========================================================================
+    // 3. อ่านไฟล์ Excel ด้วย SheetJS
+    // =========================================================================
+    function handleExcelFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: "array" });
+          const firstSheetName = workbook.SheetNames[0];
+          const worksheet = workbook.Sheets[firstSheetName];
+
+          // แปลงเป็น Array of Arrays เพื่อหาแถวหัวตารางอย่างยืดหยุ่น
+          const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: "" });
+          if (!rows || rows.length < 2) {
+            showToast("ไม่พบข้อมูลในไฟล์ Excel กรุณาตรวจสอบไฟล์อีกครั้ง", true);
+            return;
+          }
+
+          // ค้นหาแถวที่เป็น Header
+          let headerRowIndex = 0;
+          for (let i = 0; i < Math.min(rows.length, 10); i++) {
+            const rowStr = rows[i].join(" ").toLowerCase();
+            if (rowStr.includes("ticket") || rowStr.includes("วัน") || rowStr.includes("รายละเอียด") || rowStr.includes("ประเภท")) {
+              headerRowIndex = i;
+              break;
+            }
+          }
+
+          const headers = rows[headerRowIndex].map(h => String(h || "").trim().toLowerCase());
+
+          // จับคู่ index คอลัมน์อัตโนมัติ
+          const findCol = (keywords, fallbackIdx) => {
+            const idx = headers.findIndex(h => keywords.some(k => h.includes(k)));
+            return idx !== -1 ? idx : fallbackIdx;
+          };
+
+          const colMap = {
+            datetime: findCol(["วัน", "เวลา", "date", "time"], 0),
+            ticket: findCol(["ticket", "เลขที่", "รหัส"], 1),
+            recorder: findCol(["ผู้บันทึก", "ผู้ปฏิบัติ", "recorder", "user"], 2),
+            type: findCol(["ประเภท", "หมวด", "type", "category"], 3),
+            ot: findCol(["ot", "ล่วงเวลา"], 4),
+            title: findCol(["ชื่องาน", "หัวข้อ", "เรื่อง", "title", "subject"], 5),
+            detail: findCol(["รายละเอียด", "detail", "description"], 6),
+            links: findCol(["ลิงก์", "รูป", "หลักฐาน", "image", "photo", "link", "url"], 7)
+          };
+
+          const parsedRecords = [];
+          for (let r = headerRowIndex + 1; r < rows.length; r++) {
+            const row = rows[r];
+            if (!row || row.every(cell => String(cell || "").trim() === "")) continue;
+
+            const rawDt = row[colMap.datetime];
+            const rawTicket = String(row[colMap.ticket] ?? "").trim();
+            const rawRecorder = String(row[colMap.recorder] ?? "").trim();
+            const rawType = String(row[colMap.type] ?? "").trim();
+            const rawOt = String(row[colMap.ot] ?? "").trim();
+            const rawTitle = String(row[colMap.title] ?? "").trim();
+            const rawDetail = String(row[colMap.detail] ?? "").trim();
+            const rawLinks = String(row[colMap.links] ?? "").trim();
+
+            // ข้ามแถวสรุปรวมท้ายตาราง (ถ้ามี)
+            if (rawTitle.includes("รวมทั้งสิ้น") || rawDetail.includes("รวมทั้งสิ้น")) continue;
+
+            parsedRecords.push({
+              datetime: rawDt,
+              ticket: rawTicket || "-",
+              recorder: rawRecorder,
+              type: rawType,
+              ot: rawOt || "-",
+              title: rawTitle,
+              detail: rawDetail,
+              links: rawLinks
+            });
+          }
+
+          if (parsedRecords.length === 0) {
+            showToast("ไม่พบแถวรายการปฏิบัติงานในไฟล์ที่อัปโหลด", true);
+            return;
+          }
+
+          document.getElementById("fileStatusText").textContent = `ไฟล์ที่โหลด: ${file.name} (${parsedRecords.length} รายการ)`;
+          processAndRender(parsedRecords, file.name);
+          showToast(`นำเข้าข้อมูลจากไฟล์ "${file.name}" สำเร็จ (${parsedRecords.length} รายการ)`);
+        } catch (err) {
+          console.error(err);
+          showToast("เกิดข้อผิดพลาดในการอ่านไฟล์ Excel กรุณาตรวจสอบรูปแบบไฟล์", true);
+        }
+      };
+
+      reader.readAsArrayBuffer(file);
+    }
+
+    // =========================================================================
+    // 4. ประมวลผลข้อมูลและแสดงผลบนหน้ารายงาน
+    // =========================================================================
+    function processAndRender(rawRecords, sourceFileName = "") {
+      // เตรียมข้อมูลและเรียงลำดับตามวัน-เวลา
+      const enriched = rawRecords.map((item, idx) => {
+        const dateObj = parseFlexibleDate(item.datetime);
+        const linkList = extractLinks(item.links);
+        const hasTicket = item.ticket && item.ticket !== "-" && item.ticket.toLowerCase() !== "none" && item.ticket.toLowerCase() !== "ไม่มี";
+        const hasOt = item.ot && item.ot !== "-" && item.ot !== "0" && item.ot.toLowerCase() !== "none" && item.ot.toLowerCase() !== "ไม่มี";
+
+        return {
+          ...item,
+          _id: `rec_${idx}_${Math.random().toString(36).slice(2, 7)}`,
+          _index: idx,
+          dateObj,
+          sortTime: dateObj ? dateObj.getTime() : idx * 1000,
+          dateKey: formatDateKey(dateObj, item.datetime),
+          formattedDateTime: formatThaiDateTime(dateObj, String(item.datetime || "-")),
+          linkList,
+          localImages: item.localImages || [],
+          imageCount: (item.localImages && item.localImages.length > 0) ? item.localImages.length : linkList.length,
+          hasTicket,
+          hasOt,
+          category: classifyRecord(item)
+        };
+      });
+
+      // เรียงลำดับตามวันและเวลาจากน้อยไปมาก
+      enriched.sort((a, b) => a.sortTime - b.sortTime);
+      currentRecords = enriched;
+
+      const totalTasks = enriched.length;
+
+      // อัปเดตส่วนหัวรายงาน (เดือน/ปี พ.ศ., ช่วงวันที่, ผู้บันทึก)
+      const validDates = enriched.map(r => r.dateObj).filter(Boolean);
+      if (validDates.length > 0) {
+        const firstDate = validDates[0];
+        const lastDate = validDates[validDates.length - 1];
+        const thaiMonth = THAI_MONTHS[lastDate.getMonth()];
+        const thaiYear = lastDate.getFullYear() + 543;
+
+        document.getElementById("reportTitle").textContent = `รายงานสรุปผลการปฏิบัติงานประจำเดือน ${thaiMonth} ${thaiYear}`;
+        document.getElementById("reportPeriod").textContent = `${firstDate.getDate()} – ${lastDate.getDate()} ${thaiMonth} ${thaiYear}`;
+      }
+
+      const recorders = [...new Set(enriched.map(r => r.recorder).filter(Boolean))];
+      if (recorders.length > 0) {
+        document.getElementById("reportRecorder").textContent = recorders.join(", ");
+      }
+
+      // แยกกลุ่ม 3 หมวดหมู่
+      const cat1 = enriched.filter(r => r.category === 1);
+      const cat2 = enriched.filter(r => r.category === 2);
+      const cat3 = enriched.filter(r => r.category === 3);
+
+      // สร้างกราฟแท่งแนวนอนสัดส่วนงาน
+      renderCategoryBars(totalTasks, cat1.length, cat2.length, cat3.length);
+
+      // สร้างกล่องไฮไลต์ (หมวด 2 และ หมวด 3)
+      renderHighlights(cat2, cat3);
+
+      // สร้างตารางรายละเอียด 3 หมวดหมู่
+      renderTasksTable(cat1, cat2, cat3);
+    }
+
+    function renderCategoryBars(total, c1, c2, c3) {
+      const container = document.getElementById("categoryBarsContainer");
+      const items = [
+        { label: "1. สนับสนุนการเรียนการสอน อบรม สอบ และกิจกรรม", count: c1, color: "bg-navy-800" },
+        { label: "2. ซ่อมบำรุง แจ้งซ่อม และตรวจพบปัญหาหน้างาน", count: c2, color: "bg-rose-600" },
+        { label: "3. พัฒนาระบบ เครื่องมือดิจิทัล และเตรียมพื้นที่", count: c3, color: "bg-sky-600" }
+      ];
+
+      container.innerHTML = items.map(item => {
+        const pct = total > 0 ? ((item.count / total) * 100).toFixed(1) : 0;
+        return `
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="font-semibold text-slate-700">${item.label}</span>
+              <span class="font-bold text-navy-900">${item.count} งาน (${pct}%)</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+              <div class="${item.color} h-full rounded-full" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderHighlights(cat2, cat3) {
+      const mList = document.getElementById("maintenanceHighlights");
+      const sList = document.getElementById("systemHighlights");
+
+      if (cat2.length === 0) {
+        mList.innerHTML = `<li class="text-slate-500 italic">ไม่พบรายการแจ้งซ่อมหรืออุปกรณ์ชำรุดในรอบเดือนนี้</li>`;
+      } else {
+        mList.innerHTML = cat2.map(r => {
+          const text = r.title || r.detail;
+          return `<li><span class="font-semibold text-navy-900">[${r.formattedDateTime.split(" ")[0]} ${r.formattedDateTime.split(" ")[1]}]</span> ${escapeHtml(text)}</li>`;
+        }).join("");
+      }
+
+      if (cat3.length === 0) {
+        sList.innerHTML = `<li class="text-slate-500 italic">ไม่มีรายการพัฒนาระบบเพิ่มเติมในรอบเดือนนี้</li>`;
+      } else {
+        sList.innerHTML = cat3.map(r => {
+          const text = r.title || r.detail;
+          return `<li><span class="font-semibold text-navy-900">[${r.formattedDateTime.split(" ")[0]} ${r.formattedDateTime.split(" ")[1]}]</span> ${escapeHtml(text)}</li>`;
+        }).join("");
+      }
+    }
+
+    function renderTasksTable(cat1, cat2, cat3) {
+      const tbody = document.getElementById("tasksTableBody");
+      const groups = [
+        { title: "หมวดที่ 1: งานสนับสนุนการเรียนการสอน อบรม สอบ และกิจกรรม", rows: cat1, badgeBg: "bg-navy-100 text-navy-900" },
+        { title: "หมวดที่ 2: งานซ่อมบำรุง แจ้งซ่อม และตรวจพบปัญหาหน้างาน", rows: cat2, badgeBg: "bg-rose-100 text-rose-900" },
+        { title: "หมวดที่ 3: งานพัฒนาระบบ เครื่องมือดิจิทัล และเตรียมความพร้อมพื้นที่", rows: cat3, badgeBg: "bg-sky-100 text-sky-900" }
+      ];
+
+      let html = "";
+      groups.forEach(group => {
+        html += `
+          <tr class="${group.badgeBg}">
+            <td colspan="4" class="border border-slate-300 px-2.5 py-1.5 font-bold text-xs">
+              ${group.title} (${group.rows.length} รายการ)
+            </td>
+          </tr>
+        `;
+
+        if (group.rows.length === 0) {
+          html += `
+            <tr>
+              <td colspan="4" class="border border-slate-300 px-2.5 py-2 text-center text-slate-400 italic">
+                ไม่มีรายการในหมวดหมู่นี้
+              </td>
+            </tr>
+          `;
+          return;
+        }
+
+        group.rows.forEach((r, i) => {
+          const zebra = i % 2 === 1 ? "bg-slate-50/80" : "bg-white";
+          const ticketHtml = r.hasTicket
+            ? `<span class="font-mono text-[11px] font-semibold text-navy-800">${escapeHtml(r.ticket)}</span>`
+            : `<span class="text-slate-400">—</span>`;
+
+          // รูปแบบแสดงชื่องาน + รายละเอียด
+          let descHtml = "";
+          if (r.title && r.detail && r.title !== r.detail) {
+            descHtml = `<div class="font-semibold text-navy-900">${escapeHtml(r.title)}</div><div class="text-slate-600 text-[11px] mt-0.5">${escapeHtml(r.detail)}</div>`;
+          } else {
+            descHtml = `<div class="text-slate-800">${escapeHtml(r.title || r.detail || "-")}</div>`;
+          }
+
+          if (r.hasOt) {
+            descHtml += `<span class="inline-block mt-1 px-1.5 py-0.2 bg-amber-100 text-amber-800 rounded text-[10px] font-semibold">OT: ${escapeHtml(r.ot)}</span>`;
+          }
+
+          // การแสดงผลคอลัมน์ภาพหลักฐาน (แสดงรูป Thumbnail จริง + รองรับเพิ่มภาพจากเครื่อง)
+          const activeSources = (r.localImages && r.localImages.length > 0) ? r.localImages : r.linkList;
+          const totalImgs = activeSources.length;
+          let evidenceHtml = "";
+
+          if (totalImgs === 0) {
+            evidenceHtml = `
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-slate-400 text-[11px]">ไม่มีภาพ</span>
+                <button type="button" onclick="triggerRowImageUpload('${r._id}')" class="no-print px-1.5 py-0.5 rounded bg-slate-100 hover:bg-sky-100 text-slate-600 hover:text-sky-800 border border-slate-200 text-[10px] font-medium cursor-pointer" title="แนบรูปภาพจากเครื่อง">+ เพิ่มรูป</button>
+              </div>
+            `;
+          } else if (thumbSizeMode === "hide") {
+            const firstUrl = activeSources[0];
+            evidenceHtml = `
+              <div class="flex items-center justify-between gap-1">
+                ${/^https?:\/\//i.test(firstUrl)
+                  ? `<a href="${escapeHtml(firstUrl)}" target="_blank" rel="noopener" class="text-sky-700 hover:underline font-semibold text-[11px]">หลักฐาน ${totalImgs} ภาพ</a>`
+                  : `<span class="font-semibold text-slate-700 text-[11px]">หลักฐาน ${totalImgs} ภาพ</span>`}
+                <button type="button" onclick="triggerRowImageUpload('${r._id}')" class="no-print px-1.5 py-0.5 rounded bg-slate-100 hover:bg-sky-100 text-slate-600 hover:text-sky-800 border border-slate-200 text-[10px] cursor-pointer" title="เปลี่ยนหรือเพิ่มรูปจากเครื่อง">+ รูป</button>
+              </div>
+            `;
+          } else {
+            const thumbsHtml = activeSources.map((src, idx) => {
+              const media = resolveEvidenceMedia(src, idx);
+              return `
+                <div class="evidence-thumb-wrap" title="คลิกเพื่อดูภาพขนาดเต็ม (${escapeHtml(media.label)})">
+                  <img
+                    src="${escapeHtml(media.primarySrc)}"
+                    alt="${escapeHtml(media.label)}"
+                    loading="lazy"
+                    referrerpolicy="no-referrer"
+                    data-stage="primary"
+                    data-fallback="${escapeHtml(media.fallbackSrc)}"
+                    data-original="${escapeHtml(media.originalUrl)}"
+                    data-label="${escapeHtml(media.label)}"
+                    onerror="handleThumbError(this)"
+                    onclick="openLightbox('${r._id}', ${idx})"
+                    class="evidence-thumb-img"
+                  />
+                </div>
+              `;
+            }).join("");
+
+            const linksBelowHtml = showFullLinks
+              ? `<div class="mt-1 space-y-0.5 break-all text-[9.5px] leading-tight">` +
+                r.linkList.map((u, idx) =>
+                  /^https?:\/\//i.test(u)
+                    ? `<div><a href="${escapeHtml(u)}" target="_blank" rel="noopener" class="text-sky-700 underline">[${idx + 1}] ${escapeHtml(u)}</a></div>`
+                    : `<div>[${idx + 1}] ${escapeHtml(u)}</div>`
+                ).join("") +
+                `</div>`
+              : "";
+
+            evidenceHtml = `
+              <div class="evidence-grid">${thumbsHtml}</div>
+              <div class="mt-1 flex items-center justify-between gap-1">
+                <span class="text-[10px] text-slate-500">รวม ${totalImgs} ภาพ</span>
+                <button type="button" onclick="triggerRowImageUpload('${r._id}')" class="no-print px-1.5 py-0.2 rounded bg-slate-100 hover:bg-sky-100 text-slate-600 hover:text-sky-800 border border-slate-200 text-[10px] cursor-pointer" title="อัปโหลดภาพจากเครื่องแทนที่ลิงก์">+ แนบภาพ</button>
+              </div>
+              ${linksBelowHtml}
+            `;
+          }
+
+          html += `
+            <tr class="${zebra}">
+              <td class="border border-slate-300 px-2 py-1.5 align-top whitespace-nowrap text-slate-700">${escapeHtml(r.formattedDateTime)}</td>
+              <td class="border border-slate-300 px-2 py-1.5 align-top">${ticketHtml}</td>
+              <td class="border border-slate-300 px-2 py-1.5 align-top">${descHtml}</td>
+              <td class="border border-slate-300 px-2 py-1.5 align-top">${evidenceHtml}</td>
+            </tr>
+          `;
+        });
+      });
+
+      tbody.innerHTML = html;
+    }
+
+    function rerenderTableOnly() {
+      const cat1 = currentRecords.filter(r => r.category === 1);
+      const cat2 = currentRecords.filter(r => r.category === 2);
+      const cat3 = currentRecords.filter(r => r.category === 3);
+      renderTasksTable(cat1, cat2, cat3);
+    }
+
+    // =========================================================================
+    // 4.5 Lightbox & Local Image Upload Helpers
+    // =========================================================================
+    window.openLightbox = function (recordId, startIdx) {
+      const rec = currentRecords.find(r => r._id === recordId);
+      if (!rec) return;
+      const sources = (rec.localImages && rec.localImages.length > 0) ? rec.localImages : rec.linkList;
+      if (!sources.length) return;
+
+      lightboxState = {
+        items: sources.map((s, i) => resolveEvidenceMedia(s, i)),
+        index: startIdx,
+        title: rec.title || rec.detail || "ภาพหลักฐาน"
+      };
+      updateLightboxView();
+      document.getElementById("lightboxModal").classList.remove("hidden");
+    };
+
+    function updateLightboxView() {
+      const item = lightboxState.items[lightboxState.index];
+      if (!item) return;
+      const img = document.getElementById("lightboxImg");
+      // ใช้ภาพความละเอียดสูงขึ้นใน Lightbox หากเป็น Google Drive
+      let hiResSrc = item.primarySrc;
+      const driveId = extractGoogleDriveFileId(item.originalUrl);
+      if (driveId) {
+        hiResSrc = `https://drive.google.com/thumbnail?id=${driveId}&sz=w1200`;
+      }
+      img.onerror = function () {
+        if (item.fallbackSrc && img.src !== item.fallbackSrc) {
+          img.src = item.fallbackSrc.replace("=w400", "=w1200");
+        }
+      };
+      img.src = hiResSrc;
+      document.getElementById("lightboxTitle").textContent = lightboxState.title;
+      document.getElementById("lightboxCounter").textContent = `(${lightboxState.index + 1} / ${lightboxState.items.length})`;
+      document.getElementById("lightboxOpenOriginal").href = item.originalUrl;
+
+      const hasMulti = lightboxState.items.length > 1;
+      document.getElementById("lightboxPrev").style.display = hasMulti ? "flex" : "none";
+      document.getElementById("lightboxNext").style.display = hasMulti ? "flex" : "none";
+    }
+
+    window.navigateLightbox = function (step) {
+      const len = lightboxState.items.length;
+      if (len <= 1) return;
+      lightboxState.index = (lightboxState.index + step + len) % len;
+      updateLightboxView();
+    };
+
+    window.closeLightbox = function () {
+      document.getElementById("lightboxModal").classList.add("hidden");
+    };
+
+    window.triggerRowImageUpload = function (recordId) {
+      activeRowUploadId = recordId;
+      const input = document.getElementById("rowImageInput");
+      input.value = "";
+      input.click();
+    };
+
+    function readFilesAsDataUrls(fileList) {
+      const files = Array.from(fileList || []);
+      return Promise.all(files.map(file => new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve({ name: file.name, dataUrl: reader.result });
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+      }))).then(res => res.filter(Boolean));
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    // =========================================================================
+    // 5. Event Listeners (Drag & Drop, Buttons, Print PDF, Export HTML)
+    // =========================================================================
+    document.addEventListener("DOMContentLoaded", () => {
+      const dropZone = document.getElementById("dropZone");
+      const fileInput = document.getElementById("fileInput");
+
+      // คลิกเพื่อเลือกไฟล์
+      dropZone.addEventListener("click", () => fileInput.click());
+
+      fileInput.addEventListener("change", (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleExcelFile(e.target.files[0]);
+        }
+      });
+
+      // Drag & Drop Events
+      ["dragenter", "dragover"].forEach(evtName => {
+        dropZone.addEventListener(evtName, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropZone.classList.add("drop-active");
+        });
+      });
+
+      ["dragleave", "drop"].forEach(evtName => {
+        dropZone.addEventListener(evtName, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropZone.classList.remove("drop-active");
+        });
+      });
+
+      dropZone.addEventListener("drop", (e) => {
+        const files = e.dataTransfer?.files;
+        if (files && files.length > 0) {
+          handleExcelFile(files[0]);
+        }
+      });
+
+      // ปุ่มโหลดข้อมูลตัวอย่าง
+      document.getElementById("btnLoadSample").addEventListener("click", () => {
+        document.getElementById("fileStatusText").textContent = "กำลังแสดงข้อมูลตัวอย่าง: Helpdesk_Log_2026-11.xlsx (29 รายการ)";
+        processAndRender(SAMPLE_DATA_NOV_2026);
+        showToast("โหลดข้อมูลตัวอย่างประจำเดือนพฤศจิกายน 2569 เรียบร้อยแล้ว");
+      });
+
+      // ปุ่มสลับการแสดงลิงก์หลักฐาน
+      document.getElementById("btnToggleLinks").addEventListener("click", () => {
+        showFullLinks = !showFullLinks;
+        document.getElementById("toggleLinksLabel").textContent = showFullLinks
+          ? "ลิงก์ใต้ภาพ: แสดง"
+          : "ลิงก์ใต้ภาพ: ซ่อน";
+        rerenderTableOnly();
+      });
+
+      // ปุ่มเลือกขนาดรูปภาพ (เล็ก / กลาง / ซ่อนภาพ)
+      document.querySelectorAll(".thumb-size-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          thumbSizeMode = btn.dataset.thumbSize;
+          const reportEl = document.getElementById("reportContainer");
+          reportEl.classList.remove("thumb-size-sm", "thumb-size-md");
+          if (thumbSizeMode === "sm") reportEl.classList.add("thumb-size-sm");
+          if (thumbSizeMode === "md") reportEl.classList.add("thumb-size-md");
+
+          document.querySelectorAll(".thumb-size-btn").forEach(b => {
+            b.classList.remove("bg-sky-500", "text-navy-900");
+            b.classList.add("text-white", "hover:bg-slate-600");
+          });
+          btn.classList.add("bg-sky-500", "text-navy-900");
+          btn.classList.remove("text-white", "hover:bg-slate-600");
+
+          rerenderTableOnly();
+        });
+      });
+
+      // อัปโหลดรูปภาพรายแถว
+      document.getElementById("rowImageInput").addEventListener("change", async (e) => {
+        if (!activeRowUploadId || !e.target.files?.length) return;
+        const loaded = await readFilesAsDataUrls(e.target.files);
+        const rec = currentRecords.find(r => r._id === activeRowUploadId);
+        if (rec && loaded.length > 0) {
+          rec.localImages = loaded.map(f => f.dataUrl);
+          rec.imageCount = rec.localImages.length;
+          rerenderTableOnly();
+          showToast(`แนบรูปภาพจากเครื่องเรียบร้อยแล้ว (${loaded.length} ภาพ)`);
+        }
+        activeRowUploadId = null;
+      });
+
+      // อัปโหลดรูปภาพสำรองหลายไฟล์พร้อมกัน (จับคู่ตามเลข Ticket หรือวันที่ในชื่อไฟล์)
+      document.getElementById("btnBulkLocalImages").addEventListener("click", () => {
+        const input = document.getElementById("bulkImageInput");
+        input.value = "";
+        input.click();
+      });
+
+      document.getElementById("bulkImageInput").addEventListener("change", async (e) => {
+        if (!e.target.files?.length) return;
+        const loaded = await readFilesAsDataUrls(e.target.files);
+        if (!loaded.length) return;
+
+        let matchedCount = 0;
+        currentRecords.forEach(rec => {
+          const ticketKey = rec.hasTicket ? rec.ticket.toLowerCase() : "";
+          const dateCompact = rec.dateKey ? rec.dateKey.replace(/-/g, "") : "";
+          const matched = loaded.filter(f => {
+            const fname = f.name.toLowerCase();
+            return (ticketKey && fname.includes(ticketKey)) || (dateCompact && fname.includes(dateCompact));
+          });
+          if (matched.length > 0) {
+            rec.localImages = matched.map(m => m.dataUrl);
+            rec.imageCount = rec.localImages.length;
+            matchedCount++;
+          }
+        });
+
+        rerenderTableOnly();
+        if (matchedCount > 0) {
+          showToast(`จับคู่รูปภาพจากเครื่องอัตโนมัติสำเร็จ ${matchedCount} รายการ`);
+        } else {
+          showToast(`โหลดรูปภาพแล้ว ${loaded.length} ไฟล์ แต่ชื่อไฟล์ไม่ตรงกับเลข Ticket หรือวันที่ (YYYYMMDD) สามารถกดปุ่ม "+ แนบภาพ" ท้ายแต่ละแถวได้โดยตรง`, true);
+        }
+      });
+
+      // คีย์บอร์ดสำหรับ Lightbox
+      document.addEventListener("keydown", (e) => {
+        const modal = document.getElementById("lightboxModal");
+        if (modal.classList.contains("hidden")) return;
+        if (e.key === "Escape") closeLightbox();
+        if (e.key === "ArrowLeft") navigateLightbox(-1);
+        if (e.key === "ArrowRight") navigateLightbox(1);
+      });
+
+      // ปุ่มพิมพ์ / ดาวน์โหลดเป็น PDF
+      document.getElementById("btnPrintPdf").addEventListener("click", () => {
+        window.print();
+      });
+
+      // ปุ่มดาวน์โหลดไฟล์ HTML ไว้ใช้งานต่อ
+      document.getElementById("btnDownloadHtml").addEventListener("click", () => {
+        const htmlContent = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+        const blob = new Blob([htmlContent], { type: "text/html;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "SIM_Monthly_Report_Generator.html";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast("ดาวน์โหลดไฟล์เว็บแอป HTML เรียบร้อยแล้ว สามารถเปิดใช้งานในเครื่องได้ทันที");
+      });
+
+      // พยายามโหลดไฟล์ Helpdesk_Log_2026-11.xlsx อัตโนมัติหากเปิดผ่านเซิร์ฟเวอร์ และ fallback เป็นข้อมูลตัวอย่างหากเปิดแบบโลคอล
+      (async function initDefaultData() {
+        try {
+          if (window.location.protocol !== "file:") {
+            const res = await fetch("Helpdesk_Log_2026-11.xlsx", { cache: "no-store" });
+            if (res.ok) {
+              const buf = await res.arrayBuffer();
+              const wb = XLSX.read(new Uint8Array(buf), { type: "array" });
+              const firstSheet = wb.Sheets[wb.SheetNames[0]];
+              const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: "" });
+              if (rows && rows.length > 1) {
+                let hIdx = 0;
+                for (let i = 0; i < Math.min(rows.length, 10); i++) {
+                  const s = rows[i].join(" ").toLowerCase();
+                  if (s.includes("ticket") || s.includes("วัน") || s.includes("รายละเอียด") || s.includes("ประเภท")) {
+                    hIdx = i;
+                    break;
+                  }
+                }
+                const headers = rows[hIdx].map(h => String(h || "").trim().toLowerCase());
+                const findCol = (kws, fb) => {
+                  const idx = headers.findIndex(h => kws.some(k => h.includes(k)));
+                  return idx !== -1 ? idx : fb;
+                };
+                const colMap = {
+                  datetime: findCol(["วัน", "เวลา", "date", "time"], 0),
+                  ticket: findCol(["ticket", "เลขที่", "รหัส"], 1),
+                  recorder: findCol(["ผู้บันทึก", "ผู้ปฏิบัติ", "recorder", "user"], 2),
+                  type: findCol(["ประเภท", "หมวด", "type", "category"], 3),
+                  ot: findCol(["ot", "ล่วงเวลา"], 4),
+                  title: findCol(["ชื่องาน", "หัวข้อ", "เรื่อง", "title", "subject"], 5),
+                  detail: findCol(["รายละเอียด", "detail", "description"], 6),
+                  links: findCol(["ลิงก์", "รูป", "หลักฐาน", "image", "photo", "link", "url"], 7)
+                };
+                const recs = [];
+                for (let r = hIdx + 1; r < rows.length; r++) {
+                  const row = rows[r];
+                  if (!row || row.every(c => String(c || "").trim() === "")) continue;
+                  const t = String(row[colMap.title] ?? "").trim();
+                  const d = String(row[colMap.detail] ?? "").trim();
+                  if (t.includes("รวมทั้งสิ้น") || d.includes("รวมทั้งสิ้น")) continue;
+                  recs.push({
+                    datetime: row[colMap.datetime],
+                    ticket: String(row[colMap.ticket] ?? "").trim() || "-",
+                    recorder: String(row[colMap.recorder] ?? "").trim(),
+                    type: String(row[colMap.type] ?? "").trim(),
+                    ot: String(row[colMap.ot] ?? "").trim() || "-",
+                    title: t,
+                    detail: d,
+                    links: String(row[colMap.links] ?? "").trim()
+                  });
+                }
+                if (recs.length > 0) {
+                  document.getElementById("fileStatusText").textContent = `โหลดจากไฟล์: Helpdesk_Log_2026-11.xlsx (${recs.length} รายการ)`;
+                  processAndRender(recs, "Helpdesk_Log_2026-11.xlsx");
+                  return;
+                }
+              }
+            }
+          }
+        } catch (_) {
+          // ใช้ข้อมูลตัวอย่างเริ่มต้นเมื่อเปิดแบบโลคอลหรือไม่มีไฟล์ต้นทาง
+        }
+        processAndRender(SAMPLE_DATA_NOV_2026);
+      })();
+    });
+  </script>
+</body>
+</html>
